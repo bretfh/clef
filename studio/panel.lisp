@@ -3,7 +3,9 @@
   (:use #:cl)
   (:local-nicknames (#:k #:keyway) (#:ui #:lisp-graphics/ui)
                     (#:canvas #:lisp-graphics/canvas) (#:app #:lisp-graphics/app) (#:core #:lisp-graphics/core)
-                    (#:resource #:lisp-graphics/resource) (#:queue #:sb-concurrency))
+                    (#:resource #:lisp-graphics/resource)
+                    (#:queue #+miser #:miser-concurrency #-miser #:sb-concurrency)
+                    (#:threads #+miser #:miser-thread #-miser #:sb-thread))
   (:export #:main #:start #:make-client #:check-view))
 (in-package #:keyway.studio)
 
@@ -153,8 +155,11 @@
 
 (defun exchange (session message)
   (handler-case
-      (if session (k:session-request session message) (k:request-control message))
-    (sb-bsd-sockets:socket-error () '("offline" "Waiting for a running Clef session."))
+      (if session
+          #+miser (error "Connect the packaged client to a running remapper.")
+          #-miser (k:session-request session message)
+          (k:request-control message))
+    #-miser (sb-bsd-sockets:socket-error () '("offline" "Waiting for a running Clef session."))
     (error (e) (list (if session "error" "offline") (princ-to-string e)))))
 
 (defun submit (self verb &rest values)
@@ -175,7 +180,7 @@
       (let ((in (queue:make-mailbox)) (out (queue:make-mailbox)))
         (setf (requests self) in (answers self) out
               (worker self)
-              (sb-thread:make-thread
+              (threads:make-thread
                (lambda ()
                  (loop for job = (queue:receive-message in) while job
                        do (queue:send-message out (cons (car job) (exchange nil (cdr job))))))
@@ -189,7 +194,7 @@
     (poll-session self))
   (when (worker self)
     (queue:send-message (requests self) nil)
-    (sb-thread:join-thread (worker self) :timeout 2 :default nil)
+    (threads:join-thread (worker self) :timeout 2 :default nil)
     (setf (worker self) nil))
   (call-next-method))
 

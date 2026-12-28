@@ -14,45 +14,9 @@
         (error "Unsafe control directory ~A" dir)))
     dir))
 
-(defun control-path ()
-  (let ((name (or (uiop:getenv "KEYWAY_INSTANCE") "default")))
-    (unless (and (<= 1 (length name) 48)
-                 (every (lambda (c) (or (alphanumericp c) (find c "-_"))) name))
-      (error "Invalid KEYWAY_INSTANCE name."))
-    (format nil "~A/~A.sock" (control-directory) name)))
-
 (defun control-stream (socket)
   (sb-bsd-sockets:socket-make-stream socket :input t :output t
     :element-type '(unsigned-byte 8) :buffering :full :timeout 1))
-
-(defun send-message (stream data)
-  (labels ((number-out (n)
-             (loop for shift in '(24 16 8 0) do (write-byte (ldb (byte 8 shift) n) stream)))
-           (put (item)
-             (etypecase item
-               (list (write-byte 0 stream) (number-out (length item)) (mapc #'put item))
-               (string (let ((bytes (sb-ext:string-to-octets item :external-format :utf-8)))
-                         (write-byte 1 stream) (number-out (length bytes)) (write-sequence bytes stream)))
-               ((unsigned-byte 32) (write-byte 2 stream) (number-out item)))))
-    (put data)
-    (finish-output stream)))
-
-(defun receive-message (stream budget)
-  (labels ((take (n)
-             (when (minusp (decf budget n)) (error "Message too large."))
-             n)
-           (number-in ()
-             (loop with n = 0 repeat 4 do (setf n (+ (ash n 8) (read-byte stream))) finally (return n)))
-           (get-item (depth)
-             (when (> depth 12) (error "Message too deep."))
-             (take 5)
-             (ecase (read-byte stream)
-               (0 (loop repeat (number-in) collect (get-item (1+ depth))))
-               (1 (let* ((n (take (number-in))) (bytes (make-array n :element-type '(unsigned-byte 8))))
-                    (unless (= n (read-sequence bytes stream)) (error "Incomplete message."))
-                    (sb-ext:octets-to-string bytes :external-format :utf-8)))
-               (2 (number-in)))))
-    (get-item 0)))
 
 (defun request-control (request)
   "Send one bounded request to the running instance for this user."

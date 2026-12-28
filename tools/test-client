@@ -5,6 +5,14 @@ cd "$(dirname "$0")/.."
 export CL_SOURCE_REGISTRY="$PWD/"
 export KEYWAY_INSTANCE="ci-$$"
 lge=${LGE:-../lisp-game-engine-v2}/lge
+case ${1:-} in
+    --miser) export CLEF_TEST_MISER_LGE="$(realpath "$lge")" ;;
+    "") ;;
+    *) echo "usage: tools/test-client [--miser]" >&2; exit 2 ;;
+esac
 sbcl --noinform --no-userinit --non-interactive --eval '(require :asdf)' \
-     --eval '(asdf:test-system "keyway")'
+     --eval '(asdf:test-system "clef")'
 "$lge" test "$PWD/studio"
+mkdir -p build/ci
+"$lge" look "$PWD/studio" wait:0.3 shot:"$PWD/build/ci/clef.png"
+test -s build/ci/clef.png

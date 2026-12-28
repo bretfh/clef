@@ -95,7 +95,7 @@
     (ui:row
      (list (ui:label "REPL" :class "section" :width :grow)
            (unless (compact-p self)
-             (ui:label "SBCL  /  client" :class "filename" :width 138))
+             (ui:label #+miser "Miser / client" #-miser "SBCL  /  client" :class "filename" :width 138))
            (if server
                (ui:button (fmt "●  ~A   ~D" (string-capitalize (editor-server-backend server))
                                (editor-server-port server))

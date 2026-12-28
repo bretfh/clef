@@ -192,7 +192,7 @@ The following example drives a virtual session for testing from Lisp.
   Registry transactions cannot roll back such changes or other side effects.
 
 To use a hardware session directly from the REPL, use one of the following
-forms with your actual device path. See the experimental limits below.
+forms with your actual device path. See [[*Keyboard capture][keyboard capture]] for backend limits.
 The input thread continues while you work in the REPL. Opening the client
 occupies the REPL thread until the window closes.
 
@@ -425,10 +425,28 @@ and point =LGE= and =MISERICORDE= at the two checkouts.
 LGE=../lisp-game-engine-v2 MISERICORDE=../misericorde tools/dagger ci
 #+end_src
 
-The native macOS job runs the SBCL remapper tests and exercises the LGE
-client through Studio. It also runs the navigation keymap in Miser on
-Apple Silicon. These jobs use scripted input. Testing keyboard capture,
-permissions and the emergency stop requires a physical device.
+Both jobs test the SBCL remapper, drive the Studio client and render its
+window with =lge look=. The macOS job uses LGE’s native Mac setup and
+runs the navigation keymap under Miser on Apple Silicon. These checks
+use scripted input. They leave your keyboard alone.
+
+** Run the client with Miser
+
+The remapper stays in SBCL. On x86-64 Linux with Guix and
+[[https://github.com/bretfh/lge/blob/main/native/miser/README.md][LGE’s Miser build kit]], you can package the Studio client as a standalone
+executable. Start the remapper as described in [[*Connect][Connect]], then use the same
+account and =KEYWAY_INSTANCE= for the client.
+
+#+begin_src sh
+tools/dagger build
+./build/dagger/dist/clef-guix
+#+end_src
+
+=tools/dagger test= runs the packaged client’s startup check.
+=tools/test-client --miser= exercises the same edit in both SBCL and Miser.
+Each client connects to a separate SBCL process running the Linux input
+loop on pipes. The test changes a binding during a hold, closes the client
+and checks the remapper’s output after release.
 
 * Test from the shell or REPL
 

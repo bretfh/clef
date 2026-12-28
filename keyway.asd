@@ -16,6 +16,7 @@
                (:file "src/linux" :if-feature :linux)
                (:file "src/macos" :if-feature :darwin)
                (:file "src/hid-macos" :if-feature :darwin)
+               (:file "src/wire")
                (:file "src/control")
                (:file "src/service")
                (:file "src/cli"))

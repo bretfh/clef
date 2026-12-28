@@ -67,8 +67,9 @@
   (let* ((port (uiop:symbol-call backend :create-server :interface "127.0.0.1"
                                                        :port requested-port :style :spawn :dont-close t))
          ;; Both backends register a listener asynchronously on their own thread.
-         (entry (sb-ext:wait-for (find port (backend-list backend "*SERVERS*") :key #'second)
-                                 :timeout 2)))
+         (entry (loop repeat 200
+                      thereis (find port (backend-list backend "*SERVERS*") :key #'second)
+                      do (sleep .01))))
     (unless entry
       (uiop:symbol-call backend :stop-server port)
       (error "The editor listener failed to start."))

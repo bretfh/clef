@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LGE_REF: cfbaa3c8ecb6cd58a9c0577d2c4a3c6001722ee2
+  LGE_REF: 1b832cd2329fb05fcc2d971dbe06f71ab092c1e8
 
 jobs:
   linux:
@@ -64,13 +64,6 @@ jobs:
         with:
           path: clef
           persist-credentials: false
-      - name: Install LGE libraries with Homebrew's own SBCL
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-        run: |
-          brew install ocicl
-          ocicl install
-          cp ocicl.csv ocicl/installed.csv
       - uses: ./.github/mac
       - name: Test the native remapper and Studio client
         working-directory: clef

@@ -105,34 +105,27 @@
   (format t "~&PASS editing, revision conflicts, Lisp behavior and opt-in activity~%"))
 
 #+linux
-(defun check-process ()
+(defun check-process (&optional miser-lge)
   (let* ((child (uiop:launch-program
                  (list (namestring sb-ext:*runtime-pathname*) "--noinform" "--no-userinit"
                        "--script" (namestring (project-file "tests/client-loop.lisp")))
                  :directory (project-file "") :input :stream :output :stream :error-output *error-output*))
          (to (uiop:process-info-input child)) (from (uiop:process-info-output child))
-         (scene (make-client)) (host nil))
+         (edit (project-file "tests/client-edit.lisp")))
     (unwind-protect
-        (sb-ext:with-timeout 25
-          (assert (loop for line = (read-line from nil) while line thereis (equal line "READY")))
-          (setf host (app:run (lambda () scene) :width 1280 :height 780))
-          (flet ((settle ()
-                   (assert (sb-ext:wait-for (plusp (queue:mailbox-count (answers scene))) :timeout 3))
-                   (app:drive host :seconds .01)))
-            (settle)
-            (assert (connected scene))
-            (dolist (id '("key-A" "dual" "apply")) (ui:click host id))
-            (settle)
-            (assert (= 0 (sixth (status scene))))
-            (assert (= 1 (revision scene)))
-            (app:stop host)
-            (setf host nil)
-            (write-line "verify" to) (finish-output to)
-            (assert (equal (read-line from) "PASS"))))
-      (when host (app:stop host))
+         (sb-ext:with-timeout (if miser-lge 120 25)
+           (assert (loop for line = (read-line from nil) while line thereis (equal line "READY")))
+           (if miser-lge
+               (uiop:run-program (list "env" "LGE_LISP=miser" miser-lge "lisp" "--script"
+                                       (namestring edit))
+                                 :output *standard-output* :error-output *error-output*)
+               (load edit))
+           (write-line "verify" to) (finish-output to)
+           (assert (equal (read-line from) "PASS")))
       (close to) (close from)
       (uiop:wait-process child)))
-  (format t "~&PASS independent client exit, idle swap and Linux input_event output~%"))
+  (format t "~&PASS ~A client exit, idle swap and Linux input_event output~%"
+          (if miser-lge "Miser" "SBCL")))
 
 (defun check-layouts ()
   (let ((scene (make-client)))
@@ -257,6 +250,8 @@
           (check-board)
           (check-editing)
           (check-reconnect)
-          #+linux (check-process))
+          #+linux (check-process)
+          #+linux (when (uiop:getenv "CLEF_TEST_MISER_LGE")
+                    (check-process (uiop:getenv "CLEF_TEST_MISER_LGE"))))
       (if original (setf (uiop:getenv "KEYWAY_INSTANCE") original)
           (sb-posix:unsetenv "KEYWAY_INSTANCE")))))

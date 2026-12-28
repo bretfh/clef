@@ -108,6 +108,16 @@
 
 (defun session-request (session request)
   "Inspect or edit a live session. User code and action objects stay with the owner."
+  ;; The Miser client can ask the process with IOKit access for the same keyboard
+  ;; descriptors. Registry IDs are 64-bit, so send them as decimal strings.
+  #+darwin
+  (when (equal request '("keyboards"))
+    (return-from session-request
+      (loop for d in (input-devices)
+            collect (list (princ-to-string (input-device-id d))
+                          (input-device-name d) (input-device-transport d)
+                          (input-device-vendor d) (input-device-product d)
+                          (mapcar #'symbol-name (input-device-keys d))))))
   (destructuring-bind (verb identity revision &rest arguments) request
     (let ((same (equal identity (session-identity session))))
       (unless (equal verb "sync")
