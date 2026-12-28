@@ -1,0 +1,89 @@
+name: Clef
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clef-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LGE_REF: cfbaa3c8ecb6cd58a9c0577d2c4a3c6001722ee2
+
+jobs:
+  linux:
+    name: Dagger / Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: bretfh/misericorde
+          ref: 8e1e19fcdaef735ae034d560dd88861262b6f950
+          path: build/misericorde
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: bretfh/lge
+          ref: ${{ env.LGE_REF }}
+          path: build/lge
+          persist-credentials: false
+      - name: Install Dagger
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/dagger/dagger/releases/download/v1.0.0/dagger_v1.0.0_linux_amd64.tar.gz -o dagger.tar.gz
+          echo "c904337c5b2bb118dfbb56531a36e927bc32310211a13550c2c23bcb2de7db9d  dagger.tar.gz" | sha256sum -c -
+          tar -xzf dagger.tar.gz dagger
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Run Clef's Dagger pipeline
+        run: tools/dagger ci
+        env:
+          MISERICORDE: build/misericorde
+          LGE: build/lge
+
+  mac:
+    name: macOS / Studio and Miser
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      # LGE's composite action installs its dependencies from the workspace root.
+      - uses: actions/checkout@v4
+        with:
+          repository: bretfh/lge
+          ref: ${{ env.LGE_REF }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: clef
+          persist-credentials: false
+      - name: Install LGE libraries with Homebrew's own SBCL
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          brew install ocicl
+          ocicl install
+          cp ocicl.csv ocicl/installed.csv
+      - uses: ./.github/mac
+      - name: Test the native remapper and Studio client
+        working-directory: clef
+        env:
+          LGE: ${{ github.workspace }}
+          SDL_VIDEO_DRIVER: cocoa
+        run: tools/test-client
+      - name: Run the same keymap on Apple Silicon with Miser
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/coalton-lang/miser/releases/download/v0.5.0/miser-macos-arm64-v0.5.0.zip -o miser.zip
+          echo "354facf711ba5d3a9214a4ecab658047ab1d5bb83b2850dfc573d70bdbc7463b  miser.zip" | shasum -a 256 -c -
+          unzip -q miser.zip
+          chmod +x miser/miser
+          cd "$GITHUB_WORKSPACE/clef"
+          "$RUNNER_TEMP/miser/miser" .dagger/check.lisp

@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+case ${1:-build} in
+    ci|check|build|test|run) ;;
+    *) echo 'usage: tools/dagger [ci|check|build|test|run]' >&2; exit 2 ;;
+esac
+export MISERICORDE="$(realpath "${MISERICORDE:-../misericorde}")/"
+lge=$(realpath "${LGE:-../lisp-game-engine-v2}")
+runtime=$("$MISERICORDE/tools/bootstrap")
+cli=${DAGGER:-dagger}
+if test -z "${DAGGER:-}" && ! command -v dagger >/dev/null &&
+   test -f "$HOME/dots/src/dots/packages/devel/dagger.scm"; then
+    package=$(guix build --no-grafts -L "$HOME/dots/src" -e '(@ (dots packages devel dagger) dagger)')
+    cli="$package/bin/dagger"
+fi
+command -v "$cli" >/dev/null || { echo 'Set DAGGER to the Dagger 1.0 CLI path.' >&2; exit 1; }
+if test "${1:-build}" = ci; then
+    exec "$cli" api with-session "$runtime/miser" .dagger/ci.lisp "$lge/" "$runtime"
+fi
+mkdir -p build/dagger
+if ! cmp -s "$lge/ocicl.csv" "$lge/ocicl/installed.csv"; then
+    (cd "$lge" && ocicl install && cp ocicl.csv ocicl/installed.csv)
+fi
+archive="$lge/output/miser-cl/miser-v0.5.0.zip"
+if ! test -f "$archive"; then
+    archive="$PWD/build/dagger/miser-v0.5.0.zip"
+    if ! test -f "$archive"; then
+        curl -fsSL --retry 2 -o "$archive" https://github.com/coalton-lang/miser/releases/download/v0.5.0/miser-linux-x64-glibc-v0.5.0.zip
+    fi
+fi
+printf '%s  %s\n' a3c28d6cff0005e5535b4551adf60dd9584dc946dc00ff66bd1f57d322dbc625 "$archive" | sha256sum -c --status
+image=${CLEF_IMAGE:-$(guix pack -f docker --no-grafts -S /bin=bin -S /lib=lib -m .dagger/manifest.scm)}
+"$cli" api with-session "$runtime/miser" .dagger/client.lisp "${1:-build}" "$lge" "$image" "$archive" build/dagger/dist
+test "${1:-build}" != check || exit 0
+program=./build/dagger/dist/clef-guix
+test -x "$program" && test -x ./build/dagger/dist/clef-linux-x86_64 || exit 1
+case ${1:-build} in
+    run) exec "$program" ;;
+    test) exec "$program" --self-test ;;
+esac

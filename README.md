@@ -85,13 +85,19 @@ The application would receive one left-arrow keystroke. Space stays out of the t
 ./clef run examples/travel.lisp /dev/input/by-id/YOUR-event-kbd
 ```
 
-**macOS** · The Quartz and DriverKit backends are experimental. Read the [setup and recovery instructions](GUIDE.org#experimental-system-operation) before trying either. There is no Windows backend.
+**macOS** · Run the Studio client with `./clef client`. To remap keys across applications, grant the remapper Accessibility and Input Monitoring access and start [Quartz](GUIDE.org#macos-quartz) in another terminal.
+
+```sh
+./clef run examples/travel.lisp
+```
+
+Press **Control + Option + Escape** to stop Quartz. For individual keyboards or physical Caps Lock remapping, see the [DriverKit bridge](GUIDE.org#macos-driverkit-bridge). Both capture paths still need physical testing on a Mac.
 
 Automatic application modes use the Wayland foreign toplevel protocol on Linux and the foreground bundle ID on macOS. Try `./clef focus` to check what Clef sees.
 
 ## Change a binding live
 
-The graphical client uses [Lisp Graphics Environment](https://github.com/bretfh/lge). Follow LGE's setup instructions, then open a second terminal in the Clef directory under the same account. If you already have LGE, set `LGE` to its checkout directory and skip the clone.
+The graphical client runs on Linux and macOS with [Lisp Graphics Environment](https://github.com/bretfh/lge). Follow LGE's setup instructions, then open a second terminal in the Clef directory under the same account. If you already have LGE, set `LGE` to its checkout directory and skip the clone.
 
 ```sh
 git clone https://github.com/bretfh/lge.git ../lisp-game-engine-v2
@@ -116,5 +122,7 @@ Local programs that connect can execute Lisp with the client's privileges. The l
 </details>
 
 ---
+
+[Run the checks with Dagger](GUIDE.org#continuous-integration) · [GitHub Actions](https://github.com/bretfh/clef/actions/workflows/ci.yml)
 
 [The Clef guide](GUIDE.org) covers key sequences, chords, per-device input, live Lisp sessions, the event protocol and platform limits. Run `./clef --help` for the command list.

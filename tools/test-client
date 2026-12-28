@@ -1,0 +1,10 @@
+#!/bin/sh
+# Shared by the Dagger container and the native Mac runner. No keyboard grab.
+set -eu
+cd "$(dirname "$0")/.."
+export CL_SOURCE_REGISTRY="$PWD/"
+export KEYWAY_INSTANCE="ci-$$"
+lge=${LGE:-../lisp-game-engine-v2}/lge
+sbcl --noinform --no-userinit --non-interactive --eval '(require :asdf)' \
+     --eval '(asdf:test-system "keyway")'
+"$lge" test "$PWD/studio"

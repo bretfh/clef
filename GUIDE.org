@@ -1,6 +1,6 @@
 #+title: The Clef guide
 
-Clef remaps desktop input with Common Lisp and includes a graphical LGE client.
+Clef’s graphical client runs on Linux and macOS with LGE Studio.
 The remapper owns the devices, modes, commands and running Lisp definitions.
 The client connects to that process, and you can close it without stopping input.
 
@@ -17,8 +17,8 @@ Check the config and find your keyboard first.
 On Linux, run =./clef run examples/travel.lisp DEVICE= with a keyboard
 path from the list. This grabs the device and needs access to =/dev/uinput=.
 Press both Shift keys and Escape on that keyboard to stop. On macOS,
-=./clef run examples/travel.lisp= uses the experimental Quartz tap.
-Control + Option + Escape stops it. See [[*Experimental system operation][the adapter notes]] before use.
+=./clef run examples/travel.lisp= uses [[*macOS Quartz][Quartz]]. Control + Option + Escape stops it.
+See [[*Keyboard capture][keyboard capture]] for permissions, device selection and limits.
 
 In a second terminal under the same account, run the client.
 
@@ -338,7 +338,7 @@ Native sessions follow focus by default. The Linux provider uses the
 [[https://github.com/swaywm/wlr-protocols/blob/master/unstable/wlr-foreign-toplevel-management-unstable-v1.xml][Wayland foreign toplevel protocol]] and reads the app ID of the activated
 window. Run in your desktop session with access to the Wayland socket.
 X11 and compositors without this protocol need a custom provider. The
-experimental macOS provider reads the bundle ID from [[https://developer.apple.com/documentation/appkit/nsworkspace/frontmostapplication][NSWorkspace]].
+macOS provider reads the bundle ID from [[https://developer.apple.com/documentation/appkit/nsworkspace/frontmostapplication][NSWorkspace]].
 Output goes to the OS foreground destination. Tracking runs on a separate
 thread and can lag a focus switch. Check =:focus-problem= in
 =session-status= if IDs are missing. On failure the provider clears the
@@ -414,6 +414,22 @@ failure the previous registry remains active. Lisp definitions and
 external side effects of a failed file cannot be rolled back. Reloading
 on the input thread can briefly delay input.
 
+* Continuous integration
+
+[[file:.github/workflows/ci.yml][GitHub Actions]] runs [[file:tools/dagger][tools/dagger ci]] on Linux. The workflow uses
+[[https://github.com/bretfh/misericorde][Misericorde]], the Common Lisp SDK for Dagger, and the same build
+environment as LGE. To run it locally, use Dagger 1.0 with an engine
+and point =LGE= and =MISERICORDE= at the two checkouts.
+
+#+begin_src sh
+LGE=../lisp-game-engine-v2 MISERICORDE=../misericorde tools/dagger ci
+#+end_src
+
+The native macOS job runs the SBCL remapper tests and exercises the LGE
+client through Studio. It also runs the navigation keymap in Miser on
+Apple Silicon. These jobs use scripted input. Testing keyboard capture,
+permissions and the emergency stop requires a physical device.
+
 * Test from the shell or REPL
 
 #+begin_src sh
@@ -465,40 +481,51 @@ on the intended machines.
   (where-is :left keyboard))
 #+end_src
 
-* Experimental system operation
+* Keyboard capture
 
-Live remapping is opt-in. It affects input outside Studio. Keep a second
-way to stop the process available during hardware trials. The CLI publishes a local control socket for the graphical client.
+Opening the client or running it from Studio leaves your devices alone.
+The =run= and =driverkit= commands start system-wide input handling.
+Closing the client leaves the remapper running. Keep a second way to
+stop it handy during a first trial.
 
-- Linux, 64-bit little endian, asm-generic ioctl ABI. Run
-  =./clef run examples/travel.lisp /dev/input/by-id/YOUR-event-kbd=
-  with access to the listed devices and =/dev/uinput=. Additional paths can
-  name keyboards or relative mice with button codes 272 through 287.
-  Clef requires a keyboard for the emergency stop. Both Shifts + Escape
-  on the same keyboard exits. Devices are exclusively grabbed. Clef emits
-  a virtual keyboard and pointer. Mouse buttons are keys named =:mouse-left=,
-  =:mouse-right=, =:mouse-middle=, =:mouse-back=, =:mouse-forward= and
-  =:mouse-6= through =:mouse-16=. For example, use
-  =(define-key global-map :mouse-16 :f12)= to send F12 from button 16.
-  Motion and ordinary wheel steps pass through. Use =(move-pointer dx dy)=
-  and =(scroll vertical horizontal)= for relative output. High-resolution
-  wheel deltas, touchpads, absolute devices and LED sync are unsupported.
-  Disconnect cancels that device's outputs. Without =--watch= the loop stops
-  when the last keyboard goes away. With =--watch= Clef retries only the
-  original paths with matching key capabilities. Use stable by-id paths.
-  All devices must initially be present and idle. An overrun ends the loop.
-  Timestamps use the time of dispatch.
-- macOS, experimental Quartz session tap. Run
-  =./clef run examples/travel.lisp= with the appropriate Accessibility
-  and Input Monitoring permissions. Control + Option + Escape exits.
-  The tap routes modifier changes through the engine. Lock keys remain with
-  macOS. This adapter cannot
-  distinguish keyboards or implement hardware-level Caps Lock remapping.
-  Quartz has not been exercised on macOS. It does not support pointer
-  actions. See [[*macOS DriverKit bridge][the opt-in DriverKit backend]] for physical capture, Caps
-  Lock, individual keyboards and virtual pointer output.
-- No Windows adapter. No system installation or persistent service is
-  performed by this project.
+** Linux
+
+Clef uses evdev and uinput on 64-bit little-endian Linux with the asm-generic ioctl ABI. Run
+=./clef run examples/travel.lisp /dev/input/by-id/YOUR-event-kbd=
+with access to the listed devices and =/dev/uinput=. Additional paths can
+name keyboards or relative mice with button codes 272 through 287.
+Clef requires a keyboard for the emergency stop. Both Shifts + Escape
+on the same keyboard exits. Devices are exclusively grabbed. Clef emits
+a virtual keyboard and pointer. Mouse buttons are keys named =:mouse-left=,
+=:mouse-right=, =:mouse-middle=, =:mouse-back=, =:mouse-forward= and
+=:mouse-6= through =:mouse-16=. For example, use
+=(define-key global-map :mouse-16 :f12)= to send F12 from button 16.
+Motion and ordinary wheel steps pass through. Use =(move-pointer dx dy)=
+and =(scroll vertical horizontal)= for relative output. High-resolution
+wheel deltas, touchpads, absolute devices and LED sync are unsupported.
+Disconnect cancels that device's outputs. Without =--watch= the loop stops
+when the last keyboard goes away. With =--watch= Clef retries only the
+original paths with matching key capabilities. Use stable by-id paths.
+All devices must initially be present and idle. An overrun ends the loop.
+Timestamps use the time of dispatch.
+
+** macOS Quartz
+
+The same Studio client works with both macOS input backends. Quartz is
+the default for =run=. Grant Accessibility and Input Monitoring access to
+the process that runs Clef, then start it under your desktop account.
+
+#+begin_src sh
+./clef run examples/travel.lisp
+#+end_src
+
+Press *Control + Option + Escape* to stop. Quartz handles keyboard events
+and modifier changes across the session. macOS keeps control of lock keys.
+For per-keyboard capture, physical Caps Lock remapping or virtual pointer
+output, see [[*macOS DriverKit bridge][the DriverKit bridge]].
+
+Quartz and DriverKit capture remain experimental pending physical trials.
+Clef has no Windows input adapter.
 
 * macOS DriverKit bridge
 
