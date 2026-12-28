@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+if [ "$#" -eq 0 ]; then
+    echo "Usage: clef COMMAND [ARGUMENTS]. See clef --help." >&2
+    exit 1
+fi
+if [ "$1" = client ] && [ "$#" -eq 2 ]; then
+    case $2 in -h|--help) set -- --help ;; esac
+fi
+case $1 in
+    -h|--help)
+        cat <<'HELP'
+Usage: clef COMMAND [ARGUMENTS]
+
+  client [CONFIG]                 Open Clef, optionally requiring that config file
+  devices                         List available input devices
+  focus                           Print the foreground application ID
+  check CONFIG [--driverkit]      Validate bindings and print the keymaps
+  simulate CONFIG                 Read a Lisp event list from stdin and print output
+
+Linux
+  run CONFIG DEVICE... [--watch]  Remap evdev devices, optionally reconnecting
+
+macOS
+  run CONFIG                      Remap through Quartz
+  driverkit-probe                 Check the virtual HID bridge
+  driverkit CONFIG ID...          Remap devices by registry ID through DriverKit
+
+  -h, --help                      Show this help
+
+Switch between dark and light themes in the client header.
+CONFIG is a trusted Common Lisp file. Run the remapper and client as the same user.
+Set KEYWAY_INSTANCE to the same name in both terminals for a separate session.
+HELP
+        exit 0 ;;
+esac
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+export CL_SOURCE_REGISTRY="$root/"
+export ASDF_OUTPUT_TRANSLATIONS="/:$root/build/fasl/"
+if [ "$1" = client ]; then
+    unset KEYWAY_EXPECT_CONFIG
+    if [ "$#" -gt 2 ]; then
+        echo "Usage: clef client [CONFIG]" >&2
+        exit 1
+    fi
+    if [ "$#" -eq 2 ]; then
+        if [ ! -f "$2" ]; then
+            echo "Clef: no such configuration $2" >&2
+            exit 1
+        fi
+        KEYWAY_EXPECT_CONFIG=$(realpath "$2")
+        export KEYWAY_EXPECT_CONFIG
+    fi
+    lge=${LGE:-$root/../lisp-game-engine-v2}
+    export LGE_FASL_DIR="$root/build/fasl"
+    exec "$lge/lge" run "$root/studio"
+fi
+
+exec sbcl --noinform --no-userinit --script "$root/cli.lisp" "$@"

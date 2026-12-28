@@ -1,0 +1,615 @@
+#+title: The Clef guide
+
+Clef remaps desktop input with Common Lisp and includes a graphical LGE client.
+The remapper owns the devices, modes, commands and running Lisp definitions.
+The client connects to that process, and you can close it without stopping input.
+
+* Connect
+
+Check the config and find your keyboard first.
+
+#+begin_src sh
+./clef --help
+./clef devices
+./clef check examples/travel.lisp
+#+end_src
+
+On Linux, run =./clef run examples/travel.lisp DEVICE= with a keyboard
+path from the list. This grabs the device and needs access to =/dev/uinput=.
+Press both Shift keys and Escape on that keyboard to stop. On macOS,
+=./clef run examples/travel.lisp= uses the experimental Quartz tap.
+Control + Option + Escape stops it. See [[*Experimental system operation][the adapter notes]] before use.
+
+In a second terminal under the same account, run the client.
+
+#+begin_src sh
+./clef client
+#+end_src
+
+Starting the client first also works. It waits for a service and reconnects
+after a restart. Restart an old remapper once to load the control service.
+=./clef client examples/travel.lisp= additionally checks that the running
+session uses that file. Only the remapper loads the trusted Lisp config.
+
+* Using Clef
+
+Use the header's *Light* or *Dark* button to switch palettes. The default is
+dark. The client remembers this choice in =$XDG_STATE_HOME/clef/theme.txt=
+or =~/.local/state/clef/theme.txt=. Switching leaves the session and draft intact.
+
+- Use *Modes* and *Inspector* above the keyboard to hide or restore either
+  side panel. Your selection and staged edits stay in place. With Modes
+  hidden or in a narrow window, use the tabs and map selector.
+- Drag a key or the dotted grid to pan. Click without dragging to select.
+  Scroll over a key to zoom around it, or use *−* and *+*. Ordinary keys
+  stay at least 42 logical pixels square. *Reset* restores the default
+  position and scale. Switching devices or layouts resets the view too.
+- Select a map in the left rail, then select a key. A dot marks an active map.
+  A two-tone key shows its tap and hold actions. The inspector distinguishes
+  bindings inherited from Global from overrides in the selected map.
+- The view menu at the bottom of the rail opens Bindings, Commands, Gestures
+  and Activity. Small windows use tabs, a map selector and a compact editor.
+- Click the expression to choose a replacement. *Edit Lisp* accepts a key,
+  quoted command, shortcut string, mode action or tap/hold expression.
+  Press Enter to stage, then *Apply*. This editor accepts binding data only.
+  *Controls* or *Override* opens the form for timing and interrupt settings.
+  To bind a shortcut such as =C-x C-f=, use the *Key or sequence* field.
+- A change waits for held keys to finish. Pending revisions appear at the
+  bottom. Conflicting edits fail. Selecting an earlier edit in Undo History
+  stages its previous action when one exists. Edits last for the session.
+- Open the file menu to fetch current bindings, reload the original config,
+  change explicit mode activation or see session details and device sources.
+  Fetch discards your draft. Reload replaces session edits with the file.
+  An application predicate or held key can also activate a mode.
+- The device selector and layout selector change what you inspect. They
+  do not change which devices are captured. The Keychron Q1 has an ANSI
+  layout. Other devices can show the usages they report. Mouse button
+  codes describe capabilities and can differ from physical button counts.
+- *Watch input* is off by default. It displays decisions from every captured
+  device, including typing in other applications. Stop or change pages to clear
+  it. The remapper keeps up to 64 events in memory for up to one second
+  without renewal. The keyboard view briefly highlights watched presses.
+
+The *REPL* button shows or hides a local SBCL prompt on the keyboard page.
+It opens by default at 1240 × 808 or larger.
+It executes trusted Lisp in the client process with your account privileges.
+Use =(modes)=, =(current-binding)= or =(lookup :space "GLOBAL")= to inspect
+the connected session. =(stage-key :left)= proposes an edit to the selected
+input. Use *Apply* to submit it. The remapper keeps its own Lisp image.
+
+** Connect SLY or SLIME
+
+From the project root, run =ocicl install= once to install the optional
+servers pinned in =ocicl.csv=. Clef can also load an existing ASDF system
+visible to the client. No server starts automatically.
+
+Click *Slynk* or *Swank* in the REPL pane, or type the corresponding
+form directly at =CLEF.REPL>=. The buttons submit these same forms.
+
+| Button          | Form            | Effect                                  |
+|-----------------+-----------------+-----------------------------------------|
+| Slynk           | =(start-slynk)= | Start a loopback server for SLY         |
+| Swank           | =(start-swank)= | Start a loopback server for SLIME       |
+| Active port     | =(server-info)= | Show connection details again           |
+| Stop            | =(stop-server)= | Disconnect editors and stop the server  |
+
+The REPL prints the Emacs command and returns the backend, host and port.
+Run =M-x sly-connect= or =M-x slime-connect= using =127.0.0.1= and that
+port. To request a particular port, use e.g. =(start-slynk 4005)=. One
+server can run at a time. In your editor REPL, try the following.
+
+#+begin_src lisp
+(clef.repl:modes)
+(clef.repl:current-binding)
+(clef.repl:lookup :space "GLOBAL")
+(clef.repl:stage-key :right)
+#+end_src
+
+These helpers run against the same window as the built-in prompt. The last
+form opens the inspector with a draft. Click *Apply* or *Discard* there.
+The session helpers require a connected remapper.
+
+Only start a listener on a trusted machine. Local programs that connect can
+execute arbitrary Lisp with the client's privileges. Hiding the REPL keeps
+the listener running. Use *Stop*, evaluate =(stop-server)= in the client,
+or close the client to end the listener and its editor connections.
+
+** Compatibility
+
+The =./keyway= command, ASDF systems, Lisp packages, instance names and
+DriverKit helper location remain compatible. The new ASDF names are
+=clef= and =clef/client=. Package nicknames include =clef=, =clef-user= and
+=clef.studio=.
+
+The control socket lives in a private =/tmp/keyway-UID/= directory.
+Processes running under that user account can change bindings and request
+activity. Set =KEYWAY_INSTANCE= in both terminals for distinct sessions.
+The socket accepts bounded messages for status, bindings, modes and reload.
+It has no Lisp evaluator or input injection command. Use =./clef simulate=
+for scripted events from stdin.
+
+* Work on the interface in LGE Studio
+
+Open the [[file:studio/keyway-client.asd][client project]] from the project directory.
+
+#+begin_src sh
+../lisp-game-engine-v2/lge studio "$PWD/studio"
+../lisp-game-engine-v2/lge test "$PWD/studio"
+#+end_src
+
+To exercise both editor protocols after installing the optional dependencies,
+run this separate test. It briefly opens loopback listeners, evaluates a
+staged edit, then checks disconnect and window shutdown.
+
+#+begin_src sh
+CL_SOURCE_REGISTRY="$PWD/" ../lisp-game-engine-v2/lge lisp --non-interactive --load tests/editor.lisp
+#+end_src
+
+The same entry point opens the client from Studio and the CLI. The
+[[file:studio/view.lisp][view]], [[file:studio/theme.lisp][themes]] and [[file:studio/actions.lisp][action methods]] are ordinary Lisp source. Set
+=LGE= for the CLI if the engine is elsewhere. Headless remapping runs
+with SBCL and its bundled systems.
+
+* Work in a live Lisp image
+
+To work directly at an SBCL prompt with the client loaded, run
+
+#+begin_src sh
+CL_SOURCE_REGISTRY="$PWD/" ../lisp-game-engine-v2/lge lisp --load studio/repl.lisp --eval '(in-package :clef-user)'
+#+end_src
+
+The following example drives a virtual session for testing from Lisp.
+
+#+begin_src lisp
+(setf *live* (start-session "examples/live.lisp"))
+(session-status)
+(with-live-config ()
+  (define-mode arrows "Right-hand navigation."
+    (:h :left) (:l :right))
+  (define-key global-map :space
+    (tap-hold :tap :space :hold (while-held 'arrows))))
+
+(session-feed *live* 0 :press :space)
+(session-feed *live* 25 :press :h)      ; ((25 :PRESS :LEFT))
+(session-feed *live* 40 :release :space)
+(session-feed *live* 60 :release :h)    ; ((60 :RELEASE :LEFT))
+
+(let ((e (make-engine (session-config))))
+  (describe-key :j e)
+  (describe-bindings e))
+#+end_src
+
+- The two revision numbers show the applied and submitted registries.
+  Submission validates a new registry before publishing it. The input
+  thread swaps it between gestures, once all keys and prefixes clear.
+  Virtual sessions advance on =session-feed=, including =(session-feed
+  *live* 61 :wait)=. Keep timestamps monotonic. Feed a virtual session
+  from one thread. Hardware sessions do not accept synthetic input.
+- =with-live-config= makes an editable registry copy. Define new bindings,
+  commands and predicates inside the transaction. Treat shared action
+  values and closures as immutable. Redefining a CLOS method or a function
+  changes the shared Lisp image immediately, even for held activations.
+  Registry transactions cannot roll back such changes or other side effects.
+
+To use a hardware session directly from the REPL, use one of the following
+forms with your actual device path. See the experimental limits below.
+The input thread continues while you work in the REPL. Opening the client
+occupies the REPL thread until the window closes.
+
+#+begin_src lisp
+#+linux
+(setf *live* (start-session "/path/to/config.lisp" :backend :linux
+                             :devices '("/dev/input/by-id/YOUR-event-kbd")
+                             :watch t))
+#+darwin
+(setf *live* (start-session "/path/to/config.lisp" :backend :macos))
+(session-status)
+(clef.studio:start *live*)
+(stop-session)
+#+end_src
+
+* Extend event handling
+
+[[file:examples/live.lisp][The live example]] defines a CLOS behavior, a chord, a sequence, a
+contextual mode and Linux pointer actions. Each behavior instance can
+serve many bindings. Each physical press gets its own state and timer.
+
+#+begin_src lisp
+(defclass delayed-shift (behavior) ())
+
+(defmethod handle-event ((action delayed-shift) event)
+  (case (event-type event)
+    (:press (schedule-timeout event 150))
+    (:timeout (setf (event-state event) :shifted)
+              (perform event :left-shift))
+    (:release (unless (event-state event) (perform event :escape)))))
+
+(with-live-config ()
+  (define-key global-map :f6 (make-instance 'delayed-shift)))
+#+end_src
+
+=dispatch-event= takes an engine and an input built with =make-input-event=
+using =:time=, =:type=, =:key= and optional =:device=. The shorter =feed=
+API accepts a device as a fifth argument. Custom handlers receive
+=:press=, =:repeat=, =:interrupt=, =:timeout=, =:release= and =:cancel=.
+An interrupt describes the newly pressed key, possibly on another device.
+=(press-key (event-owner event))= identifies the original key. =event-time=
+is in milliseconds. =schedule-timeout= replaces the activation's timer.
+Passing NIL disarms it. Deadlines win ties with physical edges.
+
+=perform= accepts concrete actions such as keys, output chords and held
+modes. Ownership lasts until release or cancellation. A cancellation
+discards pending taps and cannot emit new actions. =validate-behavior=
+can signal configuration errors and =behavior-label= names an action in
+the client. Commands can inspect =*current-event*= or return a behavior.
+Keep input callbacks short. Blocking I/O delays all devices.
+
+#+begin_src lisp
+(with-live-config ()
+  (define-chord '(:j :k) :escape :timeout 45)
+  (define-sequence '(:g :g) :home :timeout 300)
+  (define-mode reading "Reading shortcuts." (:u :page-up))
+  (activate-when 'reading
+    (lambda (event) (eq (event-context event) :reading))))
+(set-context :reading)
+#+end_src
+
+Chords require overlapping keys on one device in either order. The first
+release ends the action. Sequences match ordered presses on one device
+and release with the final key. The window runs from the first press.
+The first complete match wins. For ties, mode precedence and then the
+newest definition decide. An unmatched prefix delays its ordinary keys
+until mismatch or expiry. They are dispatched at decision time, including
+any tap/hold timers they start. Avoid ambiguous short and long prefixes
+when you need longest-match behavior. =gestures-for= and =describe-key=
+expose the active gestures. The Gestures tab lists the configured gestures.
+
+A mode predicate can inspect =event-device= (the supplied Linux path),
+=event-key= or =event-context=. It also runs during inspection, when the
+device and key may be NIL. Held modes take priority over contextual
+modes, then explicitly enabled modes, then Global.
+
+* Shortcuts and per-application modes
+
+Run the remapper with =examples/editing.lisp= and open *Bindings* in
+=./clef client=. Choose =C-x C-f= to edit the Firefox binding.
+Try =./clef focus= to print the active application ID.
+
+[[file:examples/editing.lisp][The editing example]] layers Firefox commands over movement and editing.
+Here is a smaller config for Linux.
+
+#+begin_src lisp
+(in-package #:clef-user)
+
+(define-mode editing "Text fields"
+  ("C-f" :right)
+  ("C-b" :left)
+  ("C-k" (send-keys "S-<end>" "<delete>")))
+
+(activate-when 'editing (except-applications "emacs" "foot" "kitty"))
+
+(define-mode browser "Firefox"
+  ("C-x C-f" "C-l")
+  ("C-x k" "C-w"))
+
+(activate-when 'browser (application-p "firefox" "org.mozilla.firefox"))
+#+end_src
+
+** Key sequences
+
+=kbd= returns a key sequence. Use it in =define-key=, =describe-key=,
+=where-is= (as an output), or a command. Strings in bindings are shorthand.
+Use =key-description= to format a sequence. Names refer to physical US
+positions. =C-= means Control, =M-= Alt or Option, =S-= Shift and =s-=
+Super or Command. Both sides match. Specify Shift explicitly. =<return>=,
+=<enter>=, =<tab>=, =<page-up>= and the other physical names are available.
+
+#+begin_src lisp
+(define-key 'browser (kbd "C-x b") (kbd "C-<tab>"))
+(define-command kill-line ()
+  "Select to end of line and cut."
+  (send-keys "S-<end>" "C-x"))
+(define-key 'editing "C-k" 'kill-line)
+#+end_src
+
+- A keyword output such as =:right= stays down until release. A string,
+  =kbd= object or =send-keys= result taps each stroke in order, releasing
+  its keys in reverse order. Output bypasses input lookup. Physical repeat
+  events replay a tap sequence. Use held outputs for OS-generated repeat.
+- Shortcut matching uses exact logical modifiers, including tap-hold
+  decisions and remapped modifiers. Hold Control as long as you like.
+  The engine defers participating modifiers until ordinary input needs
+  them. A standalone tap still passes through. An uncaptured mouse may
+  therefore miss a deferred modifier during a click.
+- Space separates strokes. Release Control before the k in =C-x k=.
+  Prefixes belong to one device and expire after one second per stroke.
+  A mismatch or timeout replays the buffered strokes literally, then a
+  mismatched key starts fresh. For example an abandoned =C-x= can cut
+  selected text. A change of app context discards an unfinished prefix.
+  Within one map a shortcut cannot also be a longer shortcut's prefix.
+  Physical =define-chord= and =define-sequence= retain their timing rules.
+- Application predicates match whole IDs case-insensitively. Neither
+  inclusion nor exclusion matches unknown focus. =event-application=
+  returns the ID. More recent contextual predicates have priority.
+
+** Focus
+
+Native sessions follow focus by default. The Linux provider uses the
+[[https://github.com/swaywm/wlr-protocols/blob/master/unstable/wlr-foreign-toplevel-management-unstable-v1.xml][Wayland foreign toplevel protocol]] and reads the app ID of the activated
+window. Run in your desktop session with access to the Wayland socket.
+X11 and compositors without this protocol need a custom provider. The
+experimental macOS provider reads the bundle ID from [[https://developer.apple.com/documentation/appkit/nsworkspace/frontmostapplication][NSWorkspace]].
+Output goes to the OS foreground destination. Tracking runs on a separate
+thread and can lag a focus switch. Check =:focus-problem= in
+=session-status= if IDs are missing. On failure the provider clears the
+ID and retries. =:focus nil= disables tracking and =:focus #'my-probe=
+accepts a fast zero-argument function returning an ID string or NIL.
+
+Virtual sessions default to manual context. At the REPL try the following.
+
+#+begin_src lisp
+(let ((*live* (start-session (asdf:system-relative-pathname :keyway "examples/editing.lisp")
+                             :focus :auto)))
+  (unwind-protect
+       (progn
+         (set-context '(:application "firefox"))
+         (session-feed *live* 0 :press :left-control)
+         (session-feed *live* 2000 :press :f)
+         (session-feed *live* 2020 :release :f)
+         (session-feed *live* 2030 :release :left-control)
+         (set-context :automatic))
+    (stop-session)))
+#+end_src
+
+For an offline trace, use a context event. The example sends the native
+address-bar shortcut and releases it before returning.
+
+#+begin_src sh
+echo '((0 :context "firefox") (1 :press :left-control)
+       (2000 :press :x) (2050 :release :x) (2100 :press :f)
+       (2150 :release :f) (2200 :release :left-control))' |
+  ./clef simulate examples/editing.lisp
+#+end_src
+
+* Write a config
+
+These are executable Common Lisp files. Only load code you trust. This
+applies to checking, reloading and live operation. A command also
+runs during simulation. Keep its body fast and free of side effects.
+
+#+begin_src lisp
+(in-package #:clef-user)
+
+(define-mode arrows "Navigation under the right hand."
+  (:h :left) (:j :down) (:k :up) (:l :right))
+
+(define-key global-map :space
+  (tap-hold :tap :space :hold (while-held 'arrows) :timeout 180))
+
+(define-command select-all ()
+  "Select everything on this platform."
+  (chord #+darwin :left-super #-darwin :left-control :a))
+
+(define-key 'arrows :s 'select-all)
+(define-key 'arrows :r (reload-config))
+#+end_src
+
+Keys refer to physical positions named after a US keyboard. See
+[[file:src/keys.lisp][the key table]]. An absent binding falls through. Use =:pass= to suppress
+lower bindings and emit the original key, or =:ignore= to consume it.
+Holds win in newest-first order, then enabled modes, then Global. A
+release follows the action chosen on press, even when a map goes away.
+Outputs shared by several actions stay pressed until the last owner lets go.
+
+=tap-hold= chooses hold at the exact deadline. Before then another press
+resolves the pending action before looking up that new key. The default
+=:interrupt :hold= favors chords. Use =:tap= for rolls or =:opposite-hand=
+to tap for a same-hand roll on the QWERTY letter rows. Other positions
+resolve as holds. =:defer= lets multiple tap/hold decisions wait independently
+for release or timeout. =:prior-idle= forces immediate taps when typing quickly.
+See [[file:examples/home-row.lisp][home-row.lisp]] for a reusable Lisp function and a toggle.
+
+Live reload waits until all keys have been released. On load or validation
+failure the previous registry remains active. Lisp definitions and
+external side effects of a failed file cannot be rolled back. Reloading
+on the input thread can briefly delay input.
+
+* Test from the shell or REPL
+
+#+begin_src sh
+make test
+make benchmark
+make guest-test
+make mac-source-check
+./clef check examples/travel.lisp
+echo '((0 :press :space) (70 :press :h) (105 :release :space) (164 :release :h))' | ./clef simulate examples/travel.lisp
+#+end_src
+
+=make check= covers the core, both native key tables and Linux pipe I/O
+on Linux. A seeded stress test drives 100,000 transitions across the two
+example configs, comparing the downstream press and release stream to
+the engine's output ownership counts. Another 250,000 transitions mix three
+devices, interruptions, cancellation and context changes. =make benchmark=
+reports percentiles of per-edge batch averages in the Lisp engine. Those
+numbers exclude hardware, OS dispatch and the client. =make ui-test= checks
+the Studio project and drives the mounted client. On Linux it also starts a
+separate SBCL process with input_event pipes for the native loop, applies an
+edit during a hold and verifies output after the client closes.
+The macOS source check compiles the Quartz and IOKit Lisp adapters on the current host.
+
+=make guest-test= boots a diskless x86-64 QEMU guest with an in-memory
+initramfs. The fixture targets Guix Linux with Python 3, SBCL, Bash,
+mount and qemu-system-x86_64. It finds a local store kernel with built-in
+evdev and uinput, or accepts =KEYWAY_KERNEL=/path/to/bzImage=. The guest
+has no network, host input devices or shared directories. Inside it, a
+synthetic keyboard feeds the production Linux adapter. A second reader
+checks exclusive access and its release. The test also reads the virtual
+output events, exercises a hold with no intervening input, stops via
+the escape chord, and disconnects a device while Control is held. A third
+session tests two keyboards and a relative mouse, live edits during shared
+holds, reconnect, mouse button remapping, movement and wheel events.
+
+The guest cannot validate the feel of a timeout, physical rollover limits,
+the host compositor's layout handling or Quartz. These still need trials
+on the intended machines.
+
+#+begin_src lisp
+(require :asdf)
+(asdf:load-asd (truename "keyway.asd"))
+(asdf:load-system "keyway/core")
+(in-package :clef-user)
+(let ((keyboard (make-engine (load-config "examples/travel.lisp"))))
+  (feed keyboard 0 :press :space)
+  (advance keyboard 180)
+  (describe-key :h keyboard)
+  (where-is :left keyboard))
+#+end_src
+
+* Experimental system operation
+
+Live remapping is opt-in. It affects input outside Studio. Keep a second
+way to stop the process available during hardware trials. The CLI publishes a local control socket for the graphical client.
+
+- Linux, 64-bit little endian, asm-generic ioctl ABI. Run
+  =./clef run examples/travel.lisp /dev/input/by-id/YOUR-event-kbd=
+  with access to the listed devices and =/dev/uinput=. Additional paths can
+  name keyboards or relative mice with button codes 272 through 287.
+  Clef requires a keyboard for the emergency stop. Both Shifts + Escape
+  on the same keyboard exits. Devices are exclusively grabbed. Clef emits
+  a virtual keyboard and pointer. Mouse buttons are keys named =:mouse-left=,
+  =:mouse-right=, =:mouse-middle=, =:mouse-back=, =:mouse-forward= and
+  =:mouse-6= through =:mouse-16=. For example, use
+  =(define-key global-map :mouse-16 :f12)= to send F12 from button 16.
+  Motion and ordinary wheel steps pass through. Use =(move-pointer dx dy)=
+  and =(scroll vertical horizontal)= for relative output. High-resolution
+  wheel deltas, touchpads, absolute devices and LED sync are unsupported.
+  Disconnect cancels that device's outputs. Without =--watch= the loop stops
+  when the last keyboard goes away. With =--watch= Clef retries only the
+  original paths with matching key capabilities. Use stable by-id paths.
+  All devices must initially be present and idle. An overrun ends the loop.
+  Timestamps use the time of dispatch.
+- macOS, experimental Quartz session tap. Run
+  =./clef run examples/travel.lisp= with the appropriate Accessibility
+  and Input Monitoring permissions. Control + Option + Escape exits.
+  The tap routes modifier changes through the engine. Lock keys remain with
+  macOS. This adapter cannot
+  distinguish keyboards or implement hardware-level Caps Lock remapping.
+  Quartz has not been exercised on macOS. It does not support pointer
+  actions. See [[*macOS DriverKit bridge][the opt-in DriverKit backend]] for physical capture, Caps
+  Lock, individual keyboards and virtual pointer output.
+- No Windows adapter. No system installation or persistent service is
+  performed by this project.
+
+* macOS DriverKit bridge
+
+This experimental backend seizes only the physical keyboards you name.
+It uses the [[https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/tree/v8.0.0][Karabiner VirtualHIDDevice v8 service]] for output. It does not
+need Karabiner-Elements running. The original Quartz path remains the
+default for =./clef run= on macOS.
+
+** Build and test without opening any keyboards
+
+Use a Mac with SBCL, Python 3 and an Xcode toolchain supporting C++23.
+The first build downloads the version 0.4.0 crate used by Kanata 1.13,
+checks the SHA-256 from its lockfile, and stages only the bundled
+Karabiner headers in =build/driverkit/sdk=. No Rust compiler is involved.
+
+#+begin_src sh
+make driverkit-test
+./clef check examples/driverkit.lisp --driverkit
+./clef devices
+#+end_src
+
+=make driverkit-test= builds the production helper, then runs tests through
+an unprivileged test executable using the actual HID report classes. On
+Linux this includes a simulated IOKit library. The Linux link check cannot
+validate the Apple frameworks or system extension. On Guix Linux use
+=guix shell --no-grafts clang-toolchain -- make driverkit-test=.
+
+=./clef devices= on macOS lists the decimal registry ID, transport
+and product for each eligible keyboard. It does not seize devices.
+Clef excludes known virtual names, unrecognized transports and devices
+that also advertise mouse or trackpad collections. Registry IDs are
+connection-specific. Grant Input Monitoring to the launching application
+as required by macOS. If no suitable keyboard appears, stop here.
+
+** Install and probe the output helper on a test Mac
+
+Install and approve the [[https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/releases/tag/v8.0.0][v8.0.0 driver and daemon]] using the upstream
+instructions. This build targets client protocol 7. Check for other
+remappers using that driver before changing versions. The system extension
+and daemon are separate from the helper built by this project.
+
+Karabiner requires root for its service connection. Keep Clef, the REPL
+and the config unprivileged. Review [[file:native/keyway-vhid.cpp][the helper]] before installing it. The
+following commands install only the compiled output client in a dedicated
+root-owned directory. Run them from the checkout on the Mac. No background
+service or sudoers entry is required by Clef.
+
+#+begin_src sh
+make driverkit
+sudo /usr/bin/install -d -o root -g wheel -m 0755 /Library/Keyway
+sudo /usr/bin/install -o root -g wheel -m 0755 build/driverkit/keyway-vhid /Library/Keyway/keyway-vhid
+sudo -v
+./clef driverkit-probe
+#+end_src
+
+The probe launches the helper through =/usr/bin/sudo -n= using current
+authorization. It waits for both virtual devices to report ready and
+checks the pipe without opening a physical device. If authorization has
+expired, renew it in the same terminal. Do not run the Lisp process under
+sudo. The probe and the normal session both use the fixed installed path.
+
+** First physical trial
+
+Keep a second keyboard outside the grab. Stop competing remappers.
+Replace the example ID below with an ID from =./clef devices=. Release
+all keys before startup. Both Shifts and Escape on the same selected board
+stop the session, even if their bindings have changed.
+
+#+begin_src sh
+sudo -v
+./clef driverkit examples/driverkit.lisp 4294969001
+#+end_src
+
+Tap Caps Lock for Escape. Hold Caps Lock and press A for Control+A.
+Space+H emits Left. Try disconnecting the selected device with a modifier
+held. Clef should stop and relinquish every keyboard. List the devices
+again after reconnecting. More than one ID can be supplied. Automatic
+re-grabbing and =--watch= are intentionally unavailable for registry IDs.
+
+Use =./clef client= to attach to a CLI DriverKit session. To start a
+separate hardware session from a Lisp prompt, use the absolute config path.
+
+#+begin_src lisp
+(setf *live* (start-session "/path/to/examples/driverkit.lisp"
+                            :backend :driverkit :devices '(4294969001)))
+(session-status)
+(clef.studio:start *live*)
+(stop-session)
+#+end_src
+
+** Implementation and limits
+
+[[file:src/hid-macos.lisp][The SBCL capture loop]] calls IOKit and CoreFoundation directly. It
+enumerates HID services, opens each selected keyboard exclusively, checks
+that it is idle and registers callbacks on one CFRunLoop. Each input
+carries the numeric registry ID for per-device maps. Removal, input errors
+and output failures end the whole session. No event tap runs alongside it.
+
+[[file:src/driverkit.lisp][The pipe client]] sends fixed six-byte frames with two big-endian 16-bit
+arguments. The helper accepts heartbeats, HID key changes, relative
+movement and wheel steps. It has no network listener and reads no Lisp.
+An acknowledgement means queued by the client. It does not guarantee
+delivery by the OS. EOF, malformed input or two seconds without a complete
+frame trigger an attempt to clear the virtual reports and close the client.
+The watchdog cannot force a hung Lisp process to release a physical grab.
+Keep the second keyboard available and terminate Clef if necessary.
+
+The virtual keyboard handles modifiers, standard keyboard usages, consumer
+keys and two Apple vendor pages. Unnamed supported usages pass through as
+numeric values. Other pages are ignored. The OS generates keyboard repeat.
+The virtual pointer accepts button, motion and wheel actions. This path
+does not capture a physical mouse, synchronize LEDs or manage user-session
+switches. Stop it before switching users. Real hardware, permission prompts,
+secure input, sleep and wake still need testing on macOS.

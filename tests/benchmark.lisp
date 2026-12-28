@@ -1,0 +1,33 @@
+(in-package #:keyway)
+
+(defun monotonic-ns ()
+  (multiple-value-bind (seconds ns) (sb-unix:clock-gettime sb-unix:clock-monotonic)
+    (+ (* seconds 1000000000) ns)))
+
+;; Batches avoid interpreting timer resolution as individual event latency.
+(defun benchmark (name path keys &optional (samples 5000) (batch 50))
+  (let ((e (make-engine (load-config (asdf:system-relative-pathname :keyway path))))
+        (ticks (make-array samples :element-type 'fixnum)) (time 0))
+    (flet ((turn ()
+             (loop repeat batch do
+               (dolist (key keys) (feed e (incf time) :press key))
+               (dolist (key keys) (feed e (incf time) :release key)))))
+      (dotimes (n 50) (turn))
+      (let ((before (sb-ext:get-bytes-consed)))
+        (dotimes (i samples)
+          (let ((start (monotonic-ns)))
+            (turn)
+            (setf (aref ticks i) (- (monotonic-ns) start))))
+        (assert (and (idle-p e) (zerop (hash-table-count (engine-owners e)))))
+        (let ((bytes (- (sb-ext:get-bytes-consed) before))
+              (size (* 2 batch (length keys))))
+          (sort ticks #'<)
+          (flet ((micros (percent)
+                   (/ (* 1d6 (aref ticks (floor (* samples percent) 100)))
+                      1000000000 size)))
+            (format t "~&~A  ~D edges  batch mean us/edge p50 ~,3F p99 ~,3F  ~,0F B/edge~%"
+                    name (* samples size) (micros 50) (micros 99)
+                    (/ bytes (* samples size)))))))))
+(benchmark "pass" "examples/travel.lisp" '(:x))
+(benchmark "navigation" "examples/travel.lisp" '(:space :h))
+(benchmark "chord" "examples/live.lisp" '(:j :k))

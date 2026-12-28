@@ -1,0 +1,36 @@
+(in-package #:keyway)
+
+(defun main ()
+  (handler-case
+      (destructuring-bind (verb &optional path &rest devices) (uiop:command-line-arguments)
+        ;; Probe focus independently of input device permissions.
+        (cond ((equal verb "focus") (format t "~&~A~%" (or (focused-application) "No focused application")))
+              ((equal verb "devices")
+               #+darwin (list-keyboards)
+               #-darwin
+               (dolist (d (input-devices))
+                 (format t "~&~A  ~A  ~(~A~)  ~{~A~^, ~}~@[  (~D reported button codes)~]~%"
+                         (input-device-name d) (input-device-transport d)
+                         (input-device-kind d) (input-device-ports d)
+                         (when (eq (input-device-kind d) :mouse) (length (input-device-keys d))))))
+              ((equal verb "driverkit-probe")
+               #+darwin (probe-driverkit)
+               #-darwin (error "DriverKit needs macOS."))
+              ((not (member verb '("driverkit" "run" "check" "simulate") :test #'equal))
+               (error "Unknown command ~S. See clef --help." verb))
+              ((not path) (error "Supply a configuration path. See clef --help."))
+              ((equal verb "driverkit")
+               #+darwin (run-service path devices :backend :driverkit)
+               #-darwin (error "DriverKit needs macOS."))
+              ((equal verb "run")
+               (run-service path (remove "--watch" devices :test #'equal) :watch (member "--watch" devices :test #'equal)))
+              ((equal verb "check")
+               (describe-bindings
+                (make-engine (load-config path (if (member "--driverkit" devices :test #'equal)
+                                                   :driverkit #+linux :linux #+darwin :macos)))))
+              ((equal verb "simulate")
+               (let ((*read-eval* nil))
+                 (dolist (event (simulate (read) (load-config path)))
+                   (print event))
+                 (terpri)))))
+    (error (e) (format *error-output* "~&Clef: ~A~%" e) (uiop:quit 1))))

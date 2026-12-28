@@ -1,0 +1,62 @@
+(in-package #:keyway.tests)
+
+(defun test-inventory ()
+  (let* ((sample (with-output-to-string (out)
+                   (flet ((port (name path n keys &optional rel)
+                            (format out "I: Bus=0003 Vendor=3434 Product=0100 Version=0111~%N: Name=~S~%P: Phys=~A~%H: Handlers=kbd event~D~%B: KEY=~A~%~@[B: REL=~A~%~]~%"
+                                    name path n keys rel)))
+                     (port "Power Button" "power" 0 "8000 10000000000000 0")
+                     (port "USB Gaming Mouse" "usb-1/input0" 10 "ffff0000 0 0 0 0" "3")
+                     (port "USB Gaming Mouse" "usb-1/input1" 11 "fffffffffffffffe")
+                     (port "Keychron Keychron Q1" "usb-2/input0" 14 "fffffffffffffffe")
+                     (port "Keychron Keychron Q1 Keyboard" "usb-2/input2" 17 "100000000000000 0 fffffffffffffffe")
+                     (port "Keychron Keychron Q1" "usb-3/input0" 18 "fffffffffffffffe")
+                     (port "Clef keyboard" "virtual" 21 "fffffffffffffffe")
+                     (port "Keyway keyboard" "virtual" 20 "fffffffffffffffe"))))
+         (devices (with-input-from-string (in sample) (keyway::read-linux-devices in))))
+    (assert (= 3 (length devices)))
+    (assert (equal '("/dev/input/event14" "/dev/input/event17") (input-device-ports (first devices))))
+    (assert (equal "Keychron Q1" (input-device-name (first devices))))
+    (assert (not (equal (input-device-id (first devices)) (input-device-id (second devices)))))
+    (assert (eq :mouse (input-device-kind (third devices))))
+    (let ((buttons (input-device-keys (third devices))))
+      (assert (= 16 (length buttons)))
+      (assert (equal (first buttons) :mouse-left))
+      (assert (equal (car (last buttons)) :mouse-16))
+      (loop for key in buttons for code from 272 for usage from 1 do
+        (assert (= code (keyway::native-code key :linux)))
+        (assert (= (+ #x90000 usage) (keyway::native-code key :driverkit)))))
+    (assert (not (keyway::mouse-code-p 288)))
+    (assert (equal '(:mouse-left :mouse-6 :mouse-16)
+                   (input-device-keys
+                    (keyway::linux-interface '("N: Name=Mouse" "H: Handlers=event7"
+                                               "B: KEY=80210000 0 0 0 0" "B: REL=3")))))
+    (assert (not (member :a (input-device-keys (third devices)))))
+    (assert (logbitp 128 (keyway::bitmap "1 0 0")))
+    (format t "~&PASS Linux device grouping, masks and virtual output filtering~%")))
+
+(defun test-linux-loop ()
+  (test-inventory)
+  ;; The descriptors carry exactly the input_event records consumed and
+  ;; produced by the live loop, with no grab or virtual device necessary.
+  (multiple-value-bind (in writer) (sb-posix:pipe)
+    (multiple-value-bind (reader out) (sb-posix:pipe)
+      (unwind-protect
+           (let ((engine (make-engine (load-config (example "travel")) :linux)))
+             (keyway::linux-write writer
+               '((0 :press :space) (0 :press :h) (0 :release :space)
+                 (0 :repeat :h) (0 :release :h) (0 :press :left-shift)
+                 (0 :press :right-shift) (0 :press :escape)))
+             (sb-ext:with-timeout 2
+               (catch 'keyway::stop (keyway::linux-loop engine in out))
+               (keyway::linux-write out (release-all engine))
+               (dolist (event '((0 :press :left) (0 :repeat :left) (0 :release :left)
+                                (0 :press :left-shift) (0 :press :right-shift)
+                                (0 :release :right-shift) (0 :release :left-shift)))
+                 (let ((packet (keyway::octets 48)))
+                   (sb-sys:with-pinned-objects (packet)
+                     (assert (= 48 (sb-posix:read reader (sb-sys:vector-sap packet) 48))))
+                   (assert (equalp packet (keyway::linux-packet event)))))
+               (assert (not (sb-sys:wait-until-fd-usable reader :input 0 nil)))))
+        (mapc #'sb-posix:close (list in writer reader out)))))
+  (format t "~&PASS Linux pipe loop, SYN frames, repeat, panic and cleanup~%"))
